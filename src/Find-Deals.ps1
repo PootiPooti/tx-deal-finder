@@ -39,14 +39,25 @@ if (Test-Path $Config.SeenFile) {
         }
     }
 }
+Write-Information "Loaded $($seenIds.Count) previously seen listing IDs." -InformationAction Continue
 
 Write-Information "Fetching listings from Apify..." -InformationAction Continue
 $apifyUri = "https://api.apify.com/v2/actors/$($Config.ApifyActorId)/run-sync-get-dataset-items?token=$($Config.ApifyToken)&maxItems=$($Config.MaxItems)"
 $urls = $Config.SearchUrl -split '\|' | ForEach-Object { @{ url = $_.Trim() } }
 $apifyInput = @{ searchUrls = @($urls) } | ConvertTo-Json -Depth 4
 
-$listings = Invoke-RestMethod -Uri $apifyUri -Method Post -Body $apifyInput -ContentType "application/json"
+$listings = @(Invoke-RestMethod -Uri $apifyUri -Method Post -Body $apifyInput -ContentType "application/json")
+Write-Information "Apify returned $($listings.Count) listing(s)." -InformationAction Continue
+
 $departureUtc = Get-NextMonday5pmUtc
+
+$stats = @{
+    SkippedSeen  = 0
+    SkippedPrice = 0
+    SkippedFlood = 0
+    Scored       = 0
+    Posted       = 0
+}
 
 foreach ($item in $listings) {
     $id    = [string]($item.zpid ?? $item.id ?? $item.detailUrl)
@@ -54,12 +65,20 @@ foreach ($item in $listings) {
     $lat   = [double]$item.latLong.latitude
     $lng   = [double]$item.latLong.longitude
 
-    if (-not $id -or $seenIds.Contains($id)) { continue }
+    if (-not $id -or $seenIds.Contains($id)) {
+        $stats.SkippedSeen++
+        continue
+    }
     $null = $seenIds.Add($id)
-    if ($price -gt $Config.MaxPrice -or $price -eq 0) { continue }
+
+    if ($price -gt $Config.MaxPrice -or $price -eq 0) {
+        $stats.SkippedPrice++
+        continue
+    }
 
     $floodZone = Get-FemaFloodZone -Lat $lat -Lng $lng
     if ($Config.RequireZoneX -and $floodZone -ne "X") {
+        $stats.SkippedFlood++
         Write-Information "Skipping ID $id - Flood Zone: $floodZone" -InformationAction Continue
         continue
     }
@@ -67,6 +86,7 @@ foreach ($item in $listings) {
     $commuteA = Get-CommuteDuration -Origin $item.address -Destination $Config.SpringAddr -DepartureUtc $departureUtc -ApiKey $Config.GoogleMapsKey
     $commuteB = Get-CommuteDuration -Origin $item.address -Destination $Config.WestColumbiaAddr -DepartureUtc $departureUtc -ApiKey $Config.GoogleMapsKey
     $ai       = Invoke-GeminiTriage -Listing $item -FloodZone $floodZone -CommuteAMin $commuteA -CommuteBMin $commuteB -ApiKey $Config.GeminiApiKey
+    $stats.Scored++
 
     Write-Information "Scored ID $id -> $($ai.deal_score)/10 (Zone $floodZone)" -InformationAction Continue
 
@@ -79,8 +99,10 @@ foreach ($item in $listings) {
                       "$($ai.summary)`n$($item.detailUrl)"
         } | ConvertTo-Json
         Invoke-RestMethod -Uri $Config.DiscordWebhook -Method Post -Body $msg -ContentType "application/json"
+        $stats.Posted++
     }
 }
 
 @($seenIds) | ConvertTo-Json -AsArray | Set-Content -Path $Config.SeenFile
+Write-Information "Summary: Fetched=$($listings.Count) | SkippedSeen=$($stats.SkippedSeen) | SkippedPrice=$($stats.SkippedPrice) | SkippedFlood=$($stats.SkippedFlood) | Scored=$($stats.Scored) | Posted=$($stats.Posted)" -InformationAction Continue
 Write-Information "Scan complete." -InformationAction Continue
