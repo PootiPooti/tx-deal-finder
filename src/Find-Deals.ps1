@@ -1,0 +1,86 @@
+#Requires -Version 7.0
+
+# Load modular functions
+Get-ChildItem -Path (Join-Path $PSScriptRoot "Functions" "*.ps1") | ForEach-Object {
+    . $_.FullName
+}
+
+$Config = @{
+    ApifyToken       = $env:APIFY_TOKEN
+    ApifyActorId     = "maxcopell~zillow-scraper"
+    GoogleMapsKey    = $env:GOOGLE_MAPS_KEY
+    GeminiApiKey     = $env:GEMINI_API_KEY
+    DiscordWebhook   = $env:DISCORD_WEBHOOK
+
+    # Private config injected via GitHub Secrets
+    SpringAddr       = $env:SPRING_ADDR
+    WestColumbiaAddr = $env:WEST_COLUMBIA_ADDR
+    SearchUrl        = $env:SEARCH_URL
+
+    MaxItems         = 25
+    MaxPrice         = 25000
+    MinDealScore     = 7
+    RequireZoneX     = $true
+
+    SeenFile         = Join-Path $PSScriptRoot ".." "data" "seen_listings.json"
+}
+
+$dataDir = Split-Path -Parent $Config.SeenFile
+if (-not (Test-Path $dataDir)) {
+    New-Item -ItemType Directory -Path $dataDir -Force | Out-Null
+}
+
+$seenIds = [System.Collections.Generic.HashSet[string]]::new()
+if (Test-Path $Config.SeenFile) {
+    $rawSeen = Get-Content -Path $Config.SeenFile -Raw
+    if (-not [string]::IsNullOrWhiteSpace($rawSeen)) {
+        foreach ($entry in @($rawSeen | ConvertFrom-Json)) {
+            $null = $seenIds.Add([string]$entry)
+        }
+    }
+}
+
+Write-Information "Fetching listings from Apify..." -InformationAction Continue
+$apifyUri = "https://api.apify.com/v2/actors/$($Config.ApifyActorId)/run-sync-get-dataset-items?token=$($Config.ApifyToken)&maxItems=$($Config.MaxItems)"
+$urls = $Config.SearchUrl -split '\|' | ForEach-Object { @{ url = $_.Trim() } }
+$apifyInput = @{ searchUrls = @($urls) } | ConvertTo-Json -Depth 4
+
+$listings = Invoke-RestMethod -Uri $apifyUri -Method Post -Body $apifyInput -ContentType "application/json"
+$departureUtc = Get-NextMonday5pmUtc
+
+foreach ($item in $listings) {
+    $id    = [string]($item.zpid ?? $item.id ?? $item.detailUrl)
+    $price = [int]($item.unformattedPrice ?? ($item.price -replace '[^\d]', ''))
+    $lat   = [double]$item.latLong.latitude
+    $lng   = [double]$item.latLong.longitude
+
+    if (-not $id -or $seenIds.Contains($id)) { continue }
+    $null = $seenIds.Add($id)
+    if ($price -gt $Config.MaxPrice -or $price -eq 0) { continue }
+
+    $floodZone = Get-FemaFloodZone -Lat $lat -Lng $lng
+    if ($Config.RequireZoneX -and $floodZone -ne "X") {
+        Write-Information "Skipping ID $id - Flood Zone: $floodZone" -InformationAction Continue
+        continue
+    }
+
+    $commuteA = Get-CommuteDuration -Origin $item.address -Destination $Config.SpringAddr -DepartureUtc $departureUtc -ApiKey $Config.GoogleMapsKey
+    $commuteB = Get-CommuteDuration -Origin $item.address -Destination $Config.WestColumbiaAddr -DepartureUtc $departureUtc -ApiKey $Config.GoogleMapsKey
+    $ai       = Invoke-GeminiTriage -Listing $item -FloodZone $floodZone -CommuteAMin $commuteA -CommuteBMin $commuteB -ApiKey $Config.GeminiApiKey
+
+    Write-Information "Scored ID $id -> $($ai.deal_score)/10 (Zone $floodZone)" -InformationAction Continue
+
+    if ($ai.deal_score -ge $Config.MinDealScore -and $Config.DiscordWebhook) {
+        $msg = @{
+            content = "**Deal Score $($ai.deal_score)/10** | `$$price` | Zone **$floodZone**`n" +
+                      "**$($item.address)**`n" +
+                      "5 PM Commutes: **${commuteA}m** / **${commuteB}m**`n" +
+                      "Utilities: $($ai.has_existing_utilities) | RV/Mobile: $($ai.rv_or_mobile_allowed)`n" +
+                      "$($ai.summary)`n$($item.detailUrl)"
+        } | ConvertTo-Json
+        Invoke-RestMethod -Uri $Config.DiscordWebhook -Method Post -Body $msg -ContentType "application/json"
+    }
+}
+
+@($seenIds) | ConvertTo-Json -AsArray | Set-Content -Path $Config.SeenFile
+Write-Information "Scan complete." -InformationAction Continue
