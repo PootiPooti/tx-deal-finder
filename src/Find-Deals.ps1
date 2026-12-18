@@ -30,24 +30,7 @@ if (-not (Test-Path $dataDir)) {
     New-Item -ItemType Directory -Path $dataDir -Force | Out-Null
 }
 
-$seenMap = @{}
-if (Test-Path $Config.SeenFile) {
-    $rawSeen = Get-Content -Path $Config.SeenFile -Raw
-    if (-not [string]::IsNullOrWhiteSpace($rawSeen)) {
-        $parsedSeen = $rawSeen | ConvertFrom-Json
-        if ($parsedSeen -is [System.Array]) {
-            # Migrate old array format -> hashtable (null price backfills silently on next run)
-            foreach ($oldId in $parsedSeen) {
-                $seenMap[[string]$oldId] = $null
-            }
-        }
-        elseif ($null -ne $parsedSeen) {
-            foreach ($prop in $parsedSeen.PSObject.Properties) {
-                $seenMap[$prop.Name] = if ($null -ne $prop.Value) { [int]$prop.Value } else { $null }
-            }
-        }
-    }
-}
+$seenMap = Import-SeenListing -Path $Config.SeenFile
 Write-Information "Loaded $($seenMap.Count) previously seen listing IDs." -InformationAction Continue
 
 Write-Information "Fetching listings from Apify..." -InformationAction Continue
@@ -103,22 +86,16 @@ foreach ($item in $listings) {
         continue
     }
 
-    $priceDropBadge = ""
-    if ($seenMap.ContainsKey($id)) {
-        $prevPrice = $seenMap[$id]
-        if ($null -ne $prevPrice -and $price -gt 0 -and $price -lt $prevPrice) {
-            $dropAmount = $prevPrice - $price
-            $priceDropBadge = "**PRICE DROP: -`$$($dropAmount.ToString('N0'))** (was `$$($prevPrice.ToString('N0')))`n"
-            $stats.PriceDrops++
-            Write-Information "Price drop detected for ID $id -> -`$$($dropAmount.ToString('N0')) (was `$$($prevPrice.ToString('N0')), now `$$($price.ToString('N0')))" -InformationAction Continue
-        }
-        else {
-            if ($null -eq $prevPrice -and $price -gt 0) {
-                $seenMap[$id] = $price
-            }
-            $stats.SkippedSeen++
-            continue
-        }
+    $seenStatus = Resolve-SeenListingStatus -SeenMap $seenMap -Id $id -Price $price
+    if ($seenStatus.Action -eq "Skip") {
+        $stats.SkippedSeen++
+        continue
+    }
+
+    $priceDropBadge = $seenStatus.Badge
+    if ($seenStatus.Action -eq "PriceDrop") {
+        $stats.PriceDrops++
+        Write-Information "Price drop detected for ID $id -> -`$$($seenStatus.DropAmount.ToString('N0')) (was `$$($seenStatus.PreviousPrice.ToString('N0')), now `$$($price.ToString('N0')))" -InformationAction Continue
     }
 
     if ($price -gt $Config.MaxPrice -or $price -eq 0) {
