@@ -64,6 +64,7 @@ $stats = @{
     ZeroPrice    = 0
     OverMaxPrice = 0
     SkippedFlood = 0
+    FloodErrors  = 0
     Scored       = 0
     Posted       = 0
 }
@@ -107,8 +108,14 @@ foreach ($item in $listings) {
 
     $floodZone = Get-FemaFloodZone -Lat $lat -Lng $lng
     if ($Config.RequireZoneX -and $floodZone -ne "X") {
-        $stats.SkippedFlood++
-        Write-Information "Skipping ID $id - Flood Zone: $floodZone" -InformationAction Continue
+        if ($floodZone -eq "ERROR") {
+            $stats.FloodErrors++
+            Write-Warning "Flood lookup ERROR for ID $id (lat=$lat, lng=$lng) - skipping"
+        }
+        else {
+            $stats.SkippedFlood++
+            Write-Information "Skipping ID $id - Flood Zone: $floodZone" -InformationAction Continue
+        }
         continue
     }
 
@@ -133,5 +140,5 @@ foreach ($item in $listings) {
 }
 
 @($seenIds) | ConvertTo-Json -AsArray | Set-Content -Path $Config.SeenFile
-Write-Information "Summary: Fetched=$($listings.Count) | SkippedSeen=$($stats.SkippedSeen) | SkippedPrice=$($stats.SkippedPrice) (Zero=$($stats.ZeroPrice), Over=$($stats.OverMaxPrice)) | SkippedFlood=$($stats.SkippedFlood) | Scored=$($stats.Scored) | Posted=$($stats.Posted)" -InformationAction Continue
+Write-Information "Summary: Fetched=$($listings.Count) | SkippedSeen=$($stats.SkippedSeen) | SkippedPrice=$($stats.SkippedPrice) (Zero=$($stats.ZeroPrice), Over=$($stats.OverMaxPrice)) | SkippedFlood=$($stats.SkippedFlood) (Errors=$($stats.FloodErrors)) | Scored=$($stats.Scored) | Posted=$($stats.Posted)" -InformationAction Continue
 Write-Information "Scan complete." -InformationAction Continue
