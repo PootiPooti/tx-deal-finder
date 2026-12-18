@@ -8,6 +8,7 @@ on:
 
 permissions:
   contents: read
+  pull-requests: write
 
 jobs:
   validate:
@@ -15,6 +16,8 @@ jobs:
     steps:
       - name: Checkout repository
         uses: actions/checkout@v4
+        with:
+          fetch-depth: 2
 
       - name: Run PSScriptAnalyzer
         shell: pwsh
@@ -22,15 +25,36 @@ jobs:
           Install-Module -Name PSScriptAnalyzer -Force -Scope CurrentUser
           $results = Invoke-ScriptAnalyzer -Path ./src -Recurse -Severity Error,Warning
           if ($results) {
-            $results | Format-Table -AutoSize
+            $output = $results | Format-Table -AutoSize | Out-String
+            Write-Output $output
+            $output | Out-File -FilePath ci_output.log -Append
             exit 1
           }
 
       - name: Run Pester Unit Tests
         shell: pwsh
         run: |
+          Start-Transcript -Path ci_output.log -Append | Out-Null
           $config = New-PesterConfiguration
           $config.Run.Path = './tests'
-          $config.Run.Exit = $true
+          $config.Run.PassThru = $true
           $config.Output.Verbosity = 'Detailed'
-          Invoke-Pester -Configuration $config
+
+          $testResult = Invoke-Pester -Configuration $config
+          Stop-Transcript | Out-Null
+
+          if ($testResult.FailedCount -gt 0) {
+            exit 1
+          }
+
+      - name: Gemini Failure Triage (Discord + PR Comment)
+        if: failure()
+        shell: pwsh
+        env:
+          GEMINI_API_KEY: ${{ secrets.GEMINI_API_KEY }}
+          DISCORD_WEBHOOK: ${{ secrets.DISCORD_DEBUG_WEBHOOK }}
+          GH_TOKEN: ${{ secrets.GITHUB_TOKEN }}
+          PR_NUMBER: ${{ github.event.pull_request.number }}
+          RUN_URL: ${{ github.server_url }}/${{ github.repository }}/actions/runs/${{ github.run_id }}
+          BRANCH_NAME: ${{ github.head_ref || github.ref_name }}
+        run: ./.github/scripts/Invoke-CiTriage.ps1
