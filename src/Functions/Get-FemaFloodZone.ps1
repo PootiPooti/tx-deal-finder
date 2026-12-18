@@ -52,12 +52,12 @@ function Get-FemaFloodZone {
         catch {
             if ($attempt -lt $MaxRetries) {
                 $sleepMs = [int]($BaseDelayMs * [Math]::Pow(2, $attempt)) + (Get-Random -Minimum 250 -Maximum 750)
-                Write-Warning "Get-FemaFloodZone attempt $($attempt + 1)/$($MaxRetries + 1) failed for ($Lat, $Lng): $($_.Exception.Message). Retrying in ${sleepMs}ms..."
+                Write-Warning "Get-FemaFloodZone attempt $($attempt + 1)/$($MaxRetries + 1) failed: $($_.Exception.Message). Retrying in ${sleepMs}ms..."
                 Start-Sleep -Milliseconds $sleepMs
                 continue
             }
 
-            Write-Warning "Get-FemaFloodZone failed for ($Lat, $Lng) after $($MaxRetries + 1) attempt(s): $($_.Exception.Message)"
+            Write-Warning "Get-FemaFloodZone failed after $($MaxRetries + 1) attempt(s): $($_.Exception.Message)"
             return "ERROR"
         }
     }
