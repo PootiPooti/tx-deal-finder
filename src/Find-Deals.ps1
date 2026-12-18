@@ -61,7 +61,10 @@ $stats = @{
 
 foreach ($item in $listings) {
     $id    = [string]($item.zpid ?? $item.id ?? $item.detailUrl)
-    $price = [int]($item.unformattedPrice ?? ($item.price -replace '[^\d]', ''))
+    $rawPrice = $item.unformattedPrice ?? $item.price
+    if ($rawPrice -is [System.Array]) { $rawPrice = $rawPrice[0] }
+    $priceDigits = ([string]$rawPrice) -replace '[^\d]', ''
+    $price = if ($priceDigits) { [int]$priceDigits } else { 0 }
     $lat   = [double]$item.latLong.latitude
     $lng   = [double]$item.latLong.longitude
 
