@@ -33,7 +33,24 @@ jobs:
           SPRING_ADDR: ${{ secrets.SPRING_ADDR }}
           WEST_COLUMBIA_ADDR: ${{ secrets.WEST_COLUMBIA_ADDR }}
           SEARCH_URL: ${{ secrets.SEARCH_URL }}
-        run: ./src/Find-Deals.ps1
+        run: |
+          Start-Transcript -Path ci_output.log -Append | Out-Null
+          try {
+            ./src/Find-Deals.ps1
+          }
+          finally {
+            Stop-Transcript | Out-Null
+          }
+
+      - name: Gemini Failure Triage (Discord Debug Alert)
+        if: failure()
+        shell: pwsh
+        env:
+          GEMINI_API_KEY: ${{ secrets.GEMINI_API_KEY }}
+          DISCORD_WEBHOOK: ${{ secrets.DISCORD_DEBUG_WEBHOOK }}
+          RUN_URL: ${{ github.server_url }}/${{ github.repository }}/actions/runs/${{ github.run_id }}
+          BRANCH_NAME: daily-hunt (${{ github.ref_name }})
+        run: ./.github/scripts/Invoke-CiTriage.ps1
 
       - name: Save seen listings cache
         if: always()
