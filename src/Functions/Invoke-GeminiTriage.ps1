@@ -11,7 +11,7 @@ function Invoke-GeminiTriage {
         [Parameter(Mandatory)]
         [string]$ApiKey,
 
-        [string]$Model = "gemini-2.5-flash"
+        [string]$Model = "gemini-3.5-flash-lite"
     )
 
     $addr = [string]($Listing.listingAddress?.full ?? $Listing.listingAddress ?? $Listing.address)
