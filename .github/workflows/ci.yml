@@ -30,19 +30,22 @@ jobs:
             exit 1
           }
 
-      - name: Run Pester Unit Tests
+      -       - name: Run Pester Unit Tests
         shell: pwsh
         run: |
           Start-Transcript -Path ci_output.log -Append | Out-Null
           $config = New-PesterConfiguration
-          $config.Run.Path = './tests'$config.Run.PassThru = $true$config.Output.Verbosity = 'Detailed'
+          $config.Run.Path = './tests'
+          $config.Run.PassThru = $true
+          $config.Output.Verbosity = 'Detailed'
 
-          $testResult = Invoke-Pester -Configuration$config
+          $testResult = Invoke-Pester -Configuration $config
           Stop-Transcript | Out-Null
 
           if ($testResult.FailedCount -gt 0) {
             exit 1
           }
+
 
       - name: Gemini Failure Triage (Discord + PR Comment)
         if: failure()
