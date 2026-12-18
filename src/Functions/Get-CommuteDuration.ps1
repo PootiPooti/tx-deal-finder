@@ -70,7 +70,8 @@ function Get-CommuteDuration {
             }
         }
 
-        Write-Warning "Get-CommuteDuration unexpected response shape for '$originStr' -> '$Destination'"
+        $respSnippet = $resp | ConvertTo-Json -Depth 3 -Compress
+        Write-Warning "Get-CommuteDuration unexpected response shape for '$originStr' -> '$Destination': $respSnippet"
         return -1
     }
     catch {
