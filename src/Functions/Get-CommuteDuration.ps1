@@ -1,4 +1,3 @@
-@'
 function Get-CommuteDuration {
     [CmdletBinding()]
     param(
@@ -89,4 +88,3 @@ function Get-CommuteDuration {
         return -1
     }
 }
-'@ | Set-Content -Path .\src\Functions\Get-CommuteDuration.ps1 -Encoding UTF8
