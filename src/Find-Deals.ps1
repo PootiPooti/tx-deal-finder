@@ -18,7 +18,7 @@ $Config = @{
     SearchUrl        = $env:SEARCH_URL
 
     MaxItems         = 25
-    MaxPrice         = 25000
+    MaxPrice         = 35000
     MinDealScore     = 7
     RequireZoneX     = $true
 
@@ -46,7 +46,14 @@ $apifyUri = "https://api.apify.com/v2/actors/$($Config.ApifyActorId)/run-sync-ge
 $urls = $Config.SearchUrl -split '\|' | ForEach-Object { @{ url = $_.Trim() } }
 $apifyInput = @{ searchUrls = @($urls) } | ConvertTo-Json -Depth 4
 
-$listings = @(Invoke-RestMethod -Uri $apifyUri -Method Post -Body $apifyInput -ContentType "application/json")
+$rawListings = Invoke-RestMethod -Uri $apifyUri -Method Post -Body $apifyInput -ContentType "application/json"
+$listings = if ($rawListings -is [System.Array]) {
+    $rawListings
+} elseif ($null -ne $rawListings) {
+    @($rawListings)
+} else {
+    @()
+}
 Write-Information "Apify returned $($listings.Count) listing(s)." -InformationAction Continue
 
 $departureUtc = Get-NextMonday5pmUtc
