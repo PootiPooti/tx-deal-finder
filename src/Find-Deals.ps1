@@ -70,13 +70,22 @@ $stats = @{
 $loggedPriceSample = $false
 
 foreach ($item in $listings) {
-    $id    = [string]($item.zpid ?? $item.id ?? $item.detailUrl)
-    $rawPrice = $item.unformattedPrice ?? $item.price
+    $id = [string]($item.zpid ?? $item.id ?? $item.propertyUrl ?? $item.detailUrl)
+
+    $rawPrice = $item.listingPrice?.value ?? $item.listingPrice ?? $item.unformattedPrice ?? $item.price
+    if ($rawPrice -is [System.Collections.IDictionary]) {
+        $rawPrice = $rawPrice.value ?? $rawPrice.amount ?? $rawPrice.formatted
+    } elseif ($rawPrice -is [System.Management.Automation.PSCustomObject]) {
+        $rawPrice = $rawPrice.value ?? $rawPrice.amount ?? $rawPrice.formatted ?? $rawPrice.text
+    }
     if ($rawPrice -is [System.Array]) { $rawPrice = $rawPrice[0] }
     $priceDigits = ([string]$rawPrice) -replace '[^\d]', ''
     $price = if ($priceDigits) { [int]$priceDigits } else { 0 }
-    $lat   = [double]$item.latLong.latitude
-    $lng   = [double]$item.latLong.longitude
+
+    $lat = [double]($item.coordinates?.latitude ?? $item.latLong?.latitude ?? 0)
+    $lng = [double]($item.coordinates?.longitude ?? $item.latLong?.longitude ?? 0)
+    $address = [string]($item.listingAddress ?? $item.address)
+    $detailUrl = [string]($item.propertyUrl ?? $item.detailUrl)
 
     if (-not $id -or $seenIds.Contains($id)) {
         $stats.SkippedSeen++
@@ -90,7 +99,7 @@ foreach ($item in $listings) {
 
         if (-not $loggedPriceSample) {
             $propNames = ($item.PSObject.Properties.Name | Select-Object -First 12) -join ', '
-            Write-Information "Price debug (ID $id): price=$price | unformattedPrice=$($item.unformattedPrice) | priceRaw=$($item.price) | props=[$propNames]" -InformationAction Continue
+            Write-Information "Price debug (ID $id): price=$price | listingPrice=$($item.listingPrice) | unformattedPrice=$($item.unformattedPrice) | priceRaw=$($item.price) | props=[$propNames]" -InformationAction Continue
             $loggedPriceSample = $true
         }
         continue
@@ -103,8 +112,8 @@ foreach ($item in $listings) {
         continue
     }
 
-    $commuteA = Get-CommuteDuration -Origin $item.address -Destination $Config.SpringAddr -DepartureUtc $departureUtc -ApiKey $Config.GoogleMapsKey
-    $commuteB = Get-CommuteDuration -Origin $item.address -Destination $Config.WestColumbiaAddr -DepartureUtc $departureUtc -ApiKey $Config.GoogleMapsKey
+    $commuteA = Get-CommuteDuration -Origin $address -Destination $Config.SpringAddr -DepartureUtc $departureUtc -ApiKey $Config.GoogleMapsKey
+    $commuteB = Get-CommuteDuration -Origin $address -Destination $Config.WestColumbiaAddr -DepartureUtc $departureUtc -ApiKey $Config.GoogleMapsKey
     $ai       = Invoke-GeminiTriage -Listing $item -FloodZone $floodZone -CommuteAMin $commuteA -CommuteBMin $commuteB -ApiKey $Config.GeminiApiKey
     $stats.Scored++
 
@@ -113,10 +122,10 @@ foreach ($item in $listings) {
     if ($ai.deal_score -ge $Config.MinDealScore -and $Config.DiscordWebhook) {
         $msg = @{
             content = "**Deal Score $($ai.deal_score)/10** | `$$price` | Zone **$floodZone**`n" +
-                      "**$($item.address)**`n" +
+                      "**$address**`n" +
                       "5 PM Commutes: **${commuteA}m** / **${commuteB}m**`n" +
                       "Utilities: $($ai.has_existing_utilities) | RV/Mobile: $($ai.rv_or_mobile_allowed)`n" +
-                      "$($ai.summary)`n$($item.detailUrl)"
+                      "$($ai.summary)`n$detailUrl"
         } | ConvertTo-Json
         Invoke-RestMethod -Uri $Config.DiscordWebhook -Method Post -Body $msg -ContentType "application/json"
         $stats.Posted++
