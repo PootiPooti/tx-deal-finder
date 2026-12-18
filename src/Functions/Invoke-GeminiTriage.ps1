@@ -1,35 +1,84 @@
 function Invoke-GeminiTriage {
-    param($Listing, [string]$FloodZone, [int]$SpringMin, [int]$WcMin)
-    $uri = "https://generativelanguage.googleapis.com/v1beta/models/gemini-3.5-flash-lite:generateContent?key=$($Config.GeminiApiKey)"
-    $prompt = @"
-Analyze this Texas property listing for a budget-friendly land/RV/mobile-home setup.
-Return ONLY valid JSON with these exact keys:
-- has_existing_utilities (boolean)
-- rv_or_mobile_allowed (string: "yes", "no", or "unclear")
-- red_flags (string)
-- deal_score (integer 1-10)
-- summary (string: 1-2 sentences)
+    [CmdletBinding()]
+    param(
+        [Parameter(Mandatory)]
+        [psobject]$Listing,
 
-Price: $($Listing.price)
+        [string]$FloodZone = "UNKNOWN",
+        [int]$CommuteAMin = 0,
+        [int]$CommuteBMin = 0,
+
+        [Parameter(Mandatory)]
+        [string]$ApiKey,
+
+        [string]$Model = "gemini-2.5-flash"
+    )
+
+    $addr = [string]($Listing.listingAddress?.full ?? $Listing.listingAddress ?? $Listing.address)
+    $price = [string]($Listing.listingPrice?.formatted ?? $Listing.listingPrice?.amount ?? $Listing.listingPrice?.value ?? $Listing.price ?? "unknown")
+    $lotSize = [string]($Listing.lotArea?.formatted ?? $Listing.lotArea?.value ?? "unknown")
+    $homeType = [string]($Listing.homeType ?? "LOT")
+    $url = [string]($Listing.propertyUrl ?? $Listing.detailUrl ?? "")
+
+    $uri = "https://generativelanguage.googleapis.com/v1beta/models/${Model}:generateContent?key=${ApiKey}"
+
+    $prompt = @"
+Evaluate this rural Texas land listing for a buyer who wants FEMA Zone X, mobile/RV or build flexibility, low price, and reasonable commutes.
+Return ONLY valid JSON with keys: deal_score (int 0-10), has_existing_utilities (bool), rv_or_mobile_allowed (string: yes/no/unclear), summary (short 1-sentence string).
+
+Address: $addr
+Price: $price
+Lot Size: $lotSize
+Type: $homeType
 Flood Zone: $FloodZone
-5PM Commute A: $SpringMin min | 5PM Commute B: $WcMin min
-Description: $($Listing.description)
+Commute A (min): $CommuteAMin
+Commute B (min): $CommuteBMin
+URL: $url
 "@
+
     $body = @{
-        contents         = @(@{ parts = @(@{ text = $prompt }) })
-        generationConfig = @{ responseMimeType = "application/json" }
+        contents = @(
+            @{
+                parts = @(
+                    @{ text = $prompt }
+                )
+            }
+        )
+        generationConfig = @{
+            temperature      = 0.2
+            responseMimeType = "application/json"
+        }
     } | ConvertTo-Json -Depth 6
 
     try {
-        $resp = Invoke-RestMethod -Uri $uri -Method Post -Body $body -ContentType "application/json"
-        return ($resp.candidates[0].content.parts[0].text | ConvertFrom-Json)
-    } catch {
-        return [PSCustomObject]@{
+        $resp = Invoke-RestMethod -Uri $uri -Method Post -Body $body -ContentType "application/json" -TimeoutSec 30
+        $rawText = [string]$resp.candidates[0].content.parts[0].text
+        if ([string]::IsNullOrWhiteSpace($rawText)) {
+            throw "Empty Gemini candidate text in response."
+        }
+
+        $cleanJson = ($rawText -replace '^\s*```json\s*|\s*```\s*$', '').Trim()
+        $parsed = $cleanJson | ConvertFrom-Json
+
+        return [pscustomobject]@{
+            deal_score             = [int]($parsed.deal_score ?? 0)
+            has_existing_utilities = [bool]($parsed.has_existing_utilities ?? $false)
+            rv_or_mobile_allowed   = [string]($parsed.rv_or_mobile_allowed ?? "unclear")
+            summary                = [string]($parsed.summary ?? "No summary returned.")
+        }
+    }
+    catch {
+        $detail = $_.Exception.Message
+        if ($_.ErrorDetails?.Message) {
+            $detail = "$detail | Body: $($_.ErrorDetails.Message)"
+        }
+        Write-Warning "Invoke-GeminiTriage failed for '$addr' (model=$Model): $detail"
+
+        return [pscustomobject]@{
+            deal_score             = 0
             has_existing_utilities = $false
             rv_or_mobile_allowed   = "unclear"
-            red_flags              = "Gemini API call failed"
-            deal_score             = 0
-            summary                = "Error scoring listing."
+            summary                = "Error scoring listing: $($_.Exception.Message)"
         }
     }
 }

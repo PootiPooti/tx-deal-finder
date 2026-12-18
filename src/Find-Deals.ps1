@@ -85,7 +85,7 @@ foreach ($item in $listings) {
 
     $lat = [double]($item.coordinates?.latitude ?? $item.latLong?.latitude ?? 0)
     $lng = [double]($item.coordinates?.longitude ?? $item.latLong?.longitude ?? 0)
-    $address = [string]($item.listingAddress ?? $item.address)
+    $address = [string]($item.listingAddress?.full ?? $item.listingAddress ?? $item.address)
     $detailUrl = [string]($item.propertyUrl ?? $item.detailUrl)
 
     if (-not $id -or $seenIds.Contains($id)) {
