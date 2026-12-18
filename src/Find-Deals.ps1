@@ -61,7 +61,6 @@ $stats = @{
     Scored       = 0
     Posted       = 0
 }
-$loggedPriceSample = $false
 
 foreach ($item in $listings) {
     $id = [string]($item.zpid ?? $item.id ?? $item.propertyUrl ?? $item.detailUrl)
@@ -95,19 +94,12 @@ foreach ($item in $listings) {
     $priceDropBadge = $seenStatus.Badge
     if ($seenStatus.Action -eq "PriceDrop") {
         $stats.PriceDrops++
-        Write-Information "Price drop detected for ID $id -> -`$$($seenStatus.DropAmount.ToString('N0')) (was `$$($seenStatus.PreviousPrice.ToString('N0')), now `$$($price.ToString('N0')))" -InformationAction Continue
     }
 
     if ($price -gt $Config.MaxPrice -or $price -eq 0) {
         $seenMap[$id] = if ($price -gt 0) { $price } else { $null }
         $stats.SkippedPrice++
         if ($price -eq 0) { $stats.ZeroPrice++ } else { $stats.OverMaxPrice++ }
-
-        if (-not $loggedPriceSample) {
-            $propNames = ($item.PSObject.Properties.Name | Select-Object -First 12) -join ', '
-            Write-Information "Price debug (ID $id): price=$price | listingPrice=$($item.listingPrice) | unformattedPrice=$($item.unformattedPrice) | priceRaw=$($item.price) | props=[$propNames]" -InformationAction Continue
-            $loggedPriceSample = $true
-        }
         continue
     }
 
@@ -115,12 +107,11 @@ foreach ($item in $listings) {
     if ($Config.RequireZoneX -and $floodZone -ne "X") {
         if ($floodZone -eq "ERROR") {
             $stats.FloodErrors++
-            Write-Warning "Flood lookup ERROR for ID $id (lat=$lat, lng=$lng) - skipping without caching so it retries next run"
+            Write-Warning "Flood lookup ERROR - skipping without caching so it retries next run."
         }
         else {
             $seenMap[$id] = if ($price -gt 0) { $price } else { $null }
             $stats.SkippedFlood++
-            Write-Information "Skipping ID $id - Flood Zone: $floodZone" -InformationAction Continue
         }
         continue
     }
@@ -131,13 +122,6 @@ foreach ($item in $listings) {
     $commuteB = Get-CommuteDuration -Origin $address -Destination $Config.WestColumbiaAddr -DepartureUtc $departureUtc -ApiKey $Config.GoogleMapsKey
     $ai       = Invoke-GeminiTriage -Listing $item -FloodZone $floodZone -CommuteAMin $commuteA -CommuteBMin $commuteB -ApiKey $Config.GeminiApiKey
     $stats.Scored++
-
-    Write-Information "Scored ID $id -> $($ai.deal_score)/10 (Zone $floodZone) | Utilities=$($ai.has_existing_utilities) | RV/Mobile=$($ai.rv_or_mobile_allowed) | Summary=$($ai.summary)" -InformationAction Continue
-
-    if ($ai.deal_score -le 3) {
-        $itemJson = $item | ConvertTo-Json -Depth 3 -Compress
-        Write-Information "Low-score payload ($id): $itemJson" -InformationAction Continue
-    }
 
     if ($ai.deal_score -ge $Config.MinDealScore -and $Config.DiscordWebhook) {
         $msg = @{
