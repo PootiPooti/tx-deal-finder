@@ -1,4 +1,4 @@
-function Get-RushHourMinutes {
+function Get-CommuteDuration {
     param([string]$Origin, [string]$Destination, [string]$DepartureUtc)
     $uri = "https://routes.googleapis.com/directions/v2:computeRoutes"
     $headers = @{
