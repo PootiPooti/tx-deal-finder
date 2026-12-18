@@ -124,7 +124,12 @@ foreach ($item in $listings) {
     $ai       = Invoke-GeminiTriage -Listing $item -FloodZone $floodZone -CommuteAMin $commuteA -CommuteBMin $commuteB -ApiKey $Config.GeminiApiKey
     $stats.Scored++
 
-    Write-Information "Scored ID $id -> $($ai.deal_score)/10 (Zone $floodZone)" -InformationAction Continue
+    Write-Information "Scored ID $id -> $($ai.deal_score)/10 (Zone $floodZone) | Utilities=$($ai.has_existing_utilities) | RV/Mobile=$($ai.rv_or_mobile_allowed) | Summary=$($ai.summary)" -InformationAction Continue
+
+    if ($ai.deal_score -le 3) {
+        $itemJson = $item | ConvertTo-Json -Depth 3 -Compress
+        Write-Information "Low-score payload ($id): $itemJson" -InformationAction Continue
+    }
 
     if ($ai.deal_score -ge $Config.MinDealScore -and $Config.DiscordWebhook) {
         $msg = @{
