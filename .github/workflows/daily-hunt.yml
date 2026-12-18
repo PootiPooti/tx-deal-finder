@@ -1,0 +1,43 @@
+name: Daily Deal Finder
+
+on:
+  schedule:
+    - cron: '0 13 * * *'
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+jobs:
+  hunt:
+    runs-on: ubuntu-latest
+    steps:
+      - name: Checkout repository
+        uses: actions/checkout@v4
+
+      - name: Restore seen listings cache
+        uses: actions/cache/restore@v4
+        with:
+          path: data/seen_listings.json
+          key: seen-listings-${{ github.run_id }}
+          restore-keys: |
+            seen-listings-
+
+      - name: Run Deal Finder Script
+        shell: pwsh
+        env:
+          APIFY_TOKEN: ${{ secrets.APIFY_TOKEN }}
+          GOOGLE_MAPS_KEY: ${{ secrets.GOOGLE_MAPS_KEY }}
+          GEMINI_API_KEY: ${{ secrets.GEMINI_API_KEY }}
+          DISCORD_WEBHOOK: ${{ secrets.DISCORD_WEBHOOK }}
+          SPRING_ADDR: ${{ secrets.SPRING_ADDR }}
+          WEST_COLUMBIA_ADDR: ${{ secrets.WEST_COLUMBIA_ADDR }}
+          SEARCH_URL: ${{ secrets.SEARCH_URL }}
+        run: ./src/Find-Deals.ps1
+
+      - name: Save seen listings cache
+        if: always()
+        uses: actions/cache/save@v4
+        with:
+          path: data/seen_listings.json
+          key: seen-listings-${{ github.run_id }}
