@@ -61,10 +61,13 @@ $departureUtc = Get-NextMonday5pmUtc
 $stats = @{
     SkippedSeen  = 0
     SkippedPrice = 0
+    ZeroPrice    = 0
+    OverMaxPrice = 0
     SkippedFlood = 0
     Scored       = 0
     Posted       = 0
 }
+$loggedPriceSample = $false
 
 foreach ($item in $listings) {
     $id    = [string]($item.zpid ?? $item.id ?? $item.detailUrl)
@@ -83,6 +86,13 @@ foreach ($item in $listings) {
 
     if ($price -gt $Config.MaxPrice -or $price -eq 0) {
         $stats.SkippedPrice++
+        if ($price -eq 0) { $stats.ZeroPrice++ } else { $stats.OverMaxPrice++ }
+
+        if (-not $loggedPriceSample) {
+            $propNames = ($item.PSObject.Properties.Name | Select-Object -First 12) -join ', '
+            Write-Information "Price debug (ID $id): price=$price | unformattedPrice=$($item.unformattedPrice) | priceRaw=$($item.price) | props=[$propNames]" -InformationAction Continue
+            $loggedPriceSample = $true
+        }
         continue
     }
 
@@ -114,5 +124,5 @@ foreach ($item in $listings) {
 }
 
 @($seenIds) | ConvertTo-Json -AsArray | Set-Content -Path $Config.SeenFile
-Write-Information "Summary: Fetched=$($listings.Count) | SkippedSeen=$($stats.SkippedSeen) | SkippedPrice=$($stats.SkippedPrice) | SkippedFlood=$($stats.SkippedFlood) | Scored=$($stats.Scored) | Posted=$($stats.Posted)" -InformationAction Continue
+Write-Information "Summary: Fetched=$($listings.Count) | SkippedSeen=$($stats.SkippedSeen) | SkippedPrice=$($stats.SkippedPrice) (Zero=$($stats.ZeroPrice), Over=$($stats.OverMaxPrice)) | SkippedFlood=$($stats.SkippedFlood) | Scored=$($stats.Scored) | Posted=$($stats.Posted)" -InformationAction Continue
 Write-Information "Scan complete." -InformationAction Continue
