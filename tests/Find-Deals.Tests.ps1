@@ -45,6 +45,6 @@ Describe "Get-CommuteDuration" {
         Mock Invoke-RestMethod {
             return [PSCustomObject]@{ routes = @(@{ duration = "3660s" }) }
         }
-        Get-CommuteDuration -Origin "123 Main St" -Destination "456 Oak Ave" -DepartureUtc "2026-12-21T23:00:00Z" -ApiKey "fake-key" | Should -Be 999
+        Get-CommuteDuration -Origin "123 Main St" -Destination "456 Oak Ave" -DepartureUtc "2026-12-21T23:00:00Z" -ApiKey "fake-key" | Should -Be 61
     }
 }
