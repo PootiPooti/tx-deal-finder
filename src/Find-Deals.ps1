@@ -64,8 +64,8 @@ foreach ($item in $listings) {
         continue
     }
 
-    $commuteA = Get-RushHourMinutes -Origin $item.address -Destination $Config.SpringAddr -DepartureUtc $departureUtc -ApiKey $Config.GoogleMapsKey
-    $commuteB = Get-RushHourMinutes -Origin $item.address -Destination $Config.WestColumbiaAddr -DepartureUtc $departureUtc -ApiKey $Config.GoogleMapsKey
+    $commuteA = Get-CommuteDuration -Origin $item.address -Destination $Config.SpringAddr -DepartureUtc $departureUtc -ApiKey $Config.GoogleMapsKey
+    $commuteB = Get-CommuteDuration -Origin $item.address -Destination $Config.WestColumbiaAddr -DepartureUtc $departureUtc -ApiKey $Config.GoogleMapsKey
     $ai       = Invoke-GeminiTriage -Listing $item -FloodZone $floodZone -CommuteAMin $commuteA -CommuteBMin $commuteB -ApiKey $Config.GeminiApiKey
 
     Write-Information "Scored ID $id -> $($ai.deal_score)/10 (Zone $floodZone)" -InformationAction Continue

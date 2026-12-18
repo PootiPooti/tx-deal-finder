@@ -40,11 +40,11 @@ Describe "Get-FemaFloodZone" {
     }
 }
 
-Describe "Get-RushHourMinutes" {
+Describe "Get-CommuteDuration" {
     It "Converts route duration seconds to rounded minutes" {
         Mock Invoke-RestMethod {
             return [PSCustomObject]@{ routes = @(@{ duration = "3660s" }) }
         }
-        Get-RushHourMinutes -Origin "123 Main St" -Destination "456 Oak Ave" -DepartureUtc "2026-12-21T23:00:00Z" -ApiKey "fake-key" | Should -Be 61
+        Get-CommuteDuration -Origin "123 Main St" -Destination "456 Oak Ave" -DepartureUtc "2026-12-21T23:00:00Z" -ApiKey "fake-key" | Should -Be 61
     }
 }
