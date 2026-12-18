@@ -11,7 +11,9 @@ function Invoke-GeminiTriage {
         [Parameter(Mandatory)]
         [string]$ApiKey,
 
-        [string]$Model = "gemini-3.5-flash-lite"
+        [string]$Model = "gemini-3.5-flash-lite",
+
+        [int]$MaxAttempts = 3
     )
 
     $addr = [string]($Listing.listingAddress?.full ?? $Listing.listingAddress ?? $Listing.address)
@@ -51,7 +53,27 @@ URL: $url
     } | ConvertTo-Json -Depth 6
 
     try {
-        $resp = Invoke-RestMethod -Uri $uri -Method Post -Body $body -ContentType "application/json" -TimeoutSec 30
+        $resp = $null
+        for ($attempt = 1; $attempt -le $MaxAttempts; $attempt++) {
+            try {
+                $resp = Invoke-RestMethod -Uri $uri -Method Post -Body $body -ContentType "application/json" -TimeoutSec 30
+                break
+            }
+            catch {
+                $statusCode = [int]$_.Exception.Response?.StatusCode
+                $isTransient = $statusCode -in @(429, 503)
+
+                if ($isTransient -and $attempt -lt $MaxAttempts) {
+                    $delaySec = [int][Math]::Pow(2, $attempt) # 2s, then 4s
+                    Write-Warning "Invoke-GeminiTriage got $statusCode for '$addr' (attempt $attempt/$MaxAttempts). Retrying in ${delaySec}s..."
+                    Start-Sleep -Seconds $delaySec
+                    continue
+                }
+
+                throw
+            }
+        }
+
         $rawText = [string]$resp.candidates[0].content.parts[0].text
         if ([string]::IsNullOrWhiteSpace($rawText)) {
             throw "Empty Gemini candidate text in response."
