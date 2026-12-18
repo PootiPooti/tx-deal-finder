@@ -30,7 +30,7 @@ $diffContent
 "@
 
 Write-Information "Calling Gemini API for failure triage..." -InformationAction Continue
-$geminiUri = "https://generativelanguage.googleapis.com/v1beta/models/gemini-2.5-flash:generateContent?key=$($env:GEMINI_API_KEY)"
+$geminiUri = "https://generativelanguage.googleapis.com/v1beta/models/gemini-3.5-flash-lite:generateContent?key=$($env:GEMINI_API_KEY)"
 $geminiBody = @{
     contents = @(@{ parts = @(@{ text = $prompt }) })
 } | ConvertTo-Json -Depth 6

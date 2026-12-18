@@ -1,6 +1,6 @@
 function Invoke-GeminiTriage {
     param($Listing, [string]$FloodZone, [int]$SpringMin, [int]$WcMin)
-    $uri = "https://generativelanguage.googleapis.com/v1beta/models/gemini-2.5-flash:generateContent?key=$($Config.GeminiApiKey)"
+    $uri = "https://generativelanguage.googleapis.com/v1beta/models/gemini-3.5-flash-lite:generateContent?key=$($Config.GeminiApiKey)"
     $prompt = @"
 Analyze this Texas property listing for a budget-friendly land/RV/mobile-home setup.
 Return ONLY valid JSON with these exact keys:
