@@ -26,22 +26,39 @@ function Get-CommuteDuration {
         return -1
     }
 
-    $encodedOrigin = [Uri]::EscapeDataString($originStr.Trim())
-    $encodedDest   = [Uri]::EscapeDataString($Destination.Trim())
-    $departureUnix = [int64][Math]::Floor(($DepartureUtc.ToUniversalTime() - [datetime]'1970-01-01T00:00:00Z').TotalSeconds)
-
-    $uri = "https://maps.googleapis.com/maps/api/distancematrix/json" +
-           "?origins=$encodedOrigin&destinations=$encodedDest" +
-           "&departure_time=$departureUnix&key=$ApiKey"
+    $uri = "https://routes.googleapis.com/directions/v2:computeRoutes"
+    $headers = @{
+        "X-Goog-Api-Key"   = $ApiKey
+        "X-Goog-FieldMask" = "routes.duration"
+    }
+    $body = @{
+        origin            = @{ address = $originStr.Trim() }
+        destination       = @{ address = $Destination.Trim() }
+        travelMode        = "DRIVE"
+        routingPreference = "TRAFFIC_AWARE"
+        departureTime     = $DepartureUtc.ToUniversalTime().ToString("yyyy-MM-ddTHH:mm:ssZ")
+    } | ConvertTo-Json -Depth 4
 
     try {
-        $resp = Invoke-RestMethod -Uri $uri -Method Get -TimeoutSec $TimeoutSec
+        $resp = Invoke-RestMethod -Uri $uri -Method Post -Headers $headers -Body $body -ContentType "application/json" -TimeoutSec $TimeoutSec
         if ($null -eq $resp) {
             Write-Warning "Get-CommuteDuration received null response for '$originStr' -> '$Destination'"
             return -1
         }
 
-        # 1. Distance Matrix shape
+        # 1. Routes API shape (e.g., duration = "3660s" or durationSeconds)
+        $routes = @($resp.routes)
+        if ($routes.Count -gt 0 -and $null -ne $routes[0]) {
+            $route = $routes[0]
+            if ($null -ne $route.durationSeconds) {
+                return [int][Math]::Round([double]$route.durationSeconds / 60.0)
+            }
+            if ($route.duration -match '^(\d+)s$') {
+                return [int][Math]::Round([double]$Matches[1] / 60.0)
+            }
+        }
+
+        # 2. Legacy Distance Matrix mock fallback
         $rows = @($resp.rows)
         if ($rows.Count -gt 0 -and $null -ne $rows[0]) {
             $elements = @($rows[0].elements)
@@ -55,18 +72,6 @@ function Get-CommuteDuration {
                 if ($seconds -ge 0) {
                     return [int][Math]::Round($seconds / 60.0)
                 }
-            }
-        }
-
-        # 2. Routes API / mock fallback shape (e.g., duration = "3660s" or durationSeconds)
-        $routes = @($resp.routes)
-        if ($routes.Count -gt 0 -and $null -ne $routes[0]) {
-            $route = $routes[0]
-            if ($null -ne $route.durationSeconds) {
-                return [int][Math]::Round([double]$route.durationSeconds / 60.0)
-            }
-            if ($route.duration -match '^(\d+)s$') {
-                return [int][Math]::Round([double]$Matches[1] / 60.0)
             }
         }
 
