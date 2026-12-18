@@ -1,4 +1,4 @@
-function Import-SeenListings {
+function Import-SeenListing {
     [CmdletBinding()]
     param(
         [Parameter(Mandatory)]

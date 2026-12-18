@@ -30,7 +30,7 @@ if (-not (Test-Path $dataDir)) {
     New-Item -ItemType Directory -Path $dataDir -Force | Out-Null
 }
 
-$seenMap = Import-SeenListings -Path $Config.SeenFile
+$seenMap = Import-SeenListing -Path $Config.SeenFile
 Write-Information "Loaded $($seenMap.Count) previously seen listing IDs." -InformationAction Continue
 
 Write-Information "Fetching listings from Apify..." -InformationAction Continue

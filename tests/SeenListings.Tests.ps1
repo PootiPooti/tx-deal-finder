@@ -2,10 +2,10 @@ BeforeAll {
     . (Join-Path $PSScriptRoot ".." "src" "Functions" "SeenListings.ps1")
 }
 
-Describe "Import-SeenListings" {
+Describe "Import-SeenListing" {
     It "returns an empty hashtable when the file does not exist" {
         $missingPath = Join-Path $TestDrive "does_not_exist.json"
-        $result = Import-SeenListings -Path $missingPath
+        $result = Import-SeenListing -Path $missingPath
 
         $result | Should -BeOfType [hashtable]
         $result.Count | Should -Be 0
@@ -15,7 +15,7 @@ Describe "Import-SeenListings" {
         $legacyPath = Join-Path $TestDrive "legacy_seen.json"
         '["2055924907", "2058216604"]' | Set-Content -Path $legacyPath -Encoding UTF8
 
-        $result = Import-SeenListings -Path $legacyPath
+        $result = Import-SeenListing -Path $legacyPath
 
         $result.Count | Should -Be 2
         $result.ContainsKey("2055924907") | Should -BeTrue
@@ -28,7 +28,7 @@ Describe "Import-SeenListings" {
         $mapPath = Join-Path $TestDrive "map_seen.json"
         '{"2055924907": 17500, "2058216604": null}' | Set-Content -Path $mapPath -Encoding UTF8
 
-        $result = Import-SeenListings -Path $mapPath
+        $result = Import-SeenListing -Path $mapPath
 
         $result.Count | Should -Be 2
         $result["2055924907"] | Should -Be 17500
