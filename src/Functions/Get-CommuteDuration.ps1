@@ -36,15 +36,42 @@ function Get-CommuteDuration {
 
     try {
         $resp = Invoke-RestMethod -Uri $uri -Method Get -TimeoutSec $TimeoutSec
-        $element = $resp.rows[0].elements[0]
-
-        if ($element.status -ne "OK") {
-            Write-Warning "Get-CommuteDuration status '$($element.status)' for '$originStr' -> '$Destination'"
+        if ($null -eq $resp) {
+            Write-Warning "Get-CommuteDuration received null response for '$originStr' -> '$Destination'"
             return -1
         }
 
-        $seconds = [int]($element.duration_in_traffic?.value ?? $element.duration.value)
-        return [int][Math]::Round($seconds / 60.0)
+        # 1. Distance Matrix shape
+        $rows = @($resp.rows)
+        if ($rows.Count -gt 0 -and $null -ne $rows[0]) {
+            $elements = @($rows[0].elements)
+            $element = if ($elements.Count -gt 0) { $elements[0] } else { $null }
+            if ($null -ne $element) {
+                if ($element.status -and $element.status -ne "OK") {
+                    Write-Warning "Get-CommuteDuration status '$($element.status)' for '$originStr' -> '$Destination'"
+                    return -1
+                }
+                $seconds = [int]($element.duration_in_traffic?.value ?? $element.duration?.value ?? -1)
+                if ($seconds -ge 0) {
+                    return [int][Math]::Round($seconds / 60.0)
+                }
+            }
+        }
+
+        # 2. Routes API / mock fallback shape (e.g., duration = "3660s" or durationSeconds)
+        $routes = @($resp.routes)
+        if ($routes.Count -gt 0 -and $null -ne $routes[0]) {
+            $route = $routes[0]
+            if ($null -ne $route.durationSeconds) {
+                return [int][Math]::Round([double]$route.durationSeconds / 60.0)
+            }
+            if ($route.duration -match '^(\d+)s$') {
+                return [int][Math]::Round([double]$Matches[1] / 60.0)
+            }
+        }
+
+        Write-Warning "Get-CommuteDuration unexpected response shape for '$originStr' -> '$Destination'"
+        return -1
     }
     catch {
         $detail = $_.Exception.Message
