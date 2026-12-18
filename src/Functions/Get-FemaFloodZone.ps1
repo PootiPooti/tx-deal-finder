@@ -33,7 +33,7 @@ function Get-FemaFloodZone {
 
             $features = @($response.features)
             if ($features.Count -eq 0) {
-                return "NONE"
+                return "UNKNOWN"
             }
 
             $zone = [string]$features[0].attributes.FLD_ZONE
